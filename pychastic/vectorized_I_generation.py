@@ -117,8 +117,8 @@ def make_D_mat_loopy(eta, zeta):
                             * (
                                 take(zeta, j2, l)
                                 * (
-                                    take(zeta, j3, r - l) * take(eta, j1, r)
-                                    - take(zeta, j1, r) * take(eta, j3, r - l)
+                                    take(zeta, j1, r) * take(eta, j3, r - l)
+                                    - take(zeta, j3, r - l) * take(eta, j1, r)
                                 )
                                 + take(eta, j2, l)
                                 * (
