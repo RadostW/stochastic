@@ -353,6 +353,33 @@ def test_integral_generation_wagner_platen():
     )
 
 
+def test_wagner_platen_www_symmetric_part():
+    # For any path, the sum of the Ito integrals I_(a,b,c) over the six orderings of
+    # (a,b,c) is W_a W_b W_c - (d_ab W_c + d_ac W_b + d_bc W_a) for dt = 1 (issue #15).
+    # The error of the truncated series falls like 1/sqrt(p).
+    p = 50
+    key = jax.random.PRNGKey(0)
+    sample = pychastic.vectorized_I_generation.get_wiener_integrals(
+        key, scheme="wagner_platen", steps=2 ** 12, noise_terms=3, p=p
+    )
+    w = sample["d_w"]
+    www = sample["d_www"]
+    delta = np.eye(3)
+
+    for a, b, c in [(0, 0, 0), (0, 0, 1), (0, 1, 2)]:
+        symmetric = sum(
+            www[:, i, j, k] for (i, j, k) in itertools.permutations((a, b, c))
+        )
+        exact = (
+            w[:, a] * w[:, b] * w[:, c]
+            - delta[a, b] * w[:, c]
+            - delta[a, c] * w[:, b]
+            - delta[b, c] * w[:, a]
+        )
+        rms = float(jnp.sqrt(jnp.mean((symmetric - exact) ** 2)))
+        assert rms < 0.25, f"indices {(a, b, c)}: rms {rms:.3f}"
+
+
 if __name__ == "__main__":
     test_integral_generation_euler()
     test_integral_generation_wagner_platen_1d()
