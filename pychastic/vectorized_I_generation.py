@@ -78,7 +78,7 @@ def make_D_mat_loopy(eta, zeta):
                                 take(zeta, j2, l)
                                 * (
                                     take(zeta, j3, l + r) * take(eta, j1, r)
-                                    - take(zeta, j3, r) * take(eta, j1, l + r)
+                                    - take(zeta, j1, r) * take(eta, j3, l + r)
                                 )
                                 + take(eta, j2, l)
                                 * (
@@ -112,13 +112,13 @@ def make_D_mat_loopy(eta, zeta):
                 for l in range(1, p + 1):
                     for r in range(l + 1, 2 * p + 1):
                         D_mat = D_mat.at[j1, j2, j3].add(
-                            1
+                            -1
                             / (r * (r - l))
                             * (
                                 take(zeta, j2, l)
                                 * (
-                                    take(zeta, j3, r - l) * take(eta, j1, r)
-                                    - take(zeta, j1, r) * take(eta, j3, r - l)
+                                    take(zeta, j1, r) * take(eta, j3, r - l)
+                                    - take(zeta, j3, r - l) * take(eta, j1, r)
                                 )
                                 + take(eta, j2, l)
                                 * (
@@ -162,7 +162,7 @@ def make_D_mat(eta, zeta):
             zeta.reshape(1, m, 1, p, 1)
             * (
                 take(zeta, l + r).reshape(1, 1, m, p, p) * eta.reshape(m, 1, 1, 1, p)
-                - zeta.reshape(1, 1, m, 1, p) * take(eta, l + r).reshape(m, 1, 1, p, p)
+                - zeta.reshape(m, 1, 1, 1, p) * take(eta, l + r).reshape(1, 1, m, p, p)
             )
             + eta.reshape(1, m, 1, p, 1)
             * (
@@ -231,7 +231,7 @@ def make_D_mat(eta, zeta):
     D_mat = (
         1
         / (jnp.pi ** 2 * 2 ** (5 / 2))
-        * (-D_mat_sum + D_mat_diff_lower + D_mat_diff_upper)
+        * (-D_mat_sum + D_mat_diff_lower - D_mat_diff_upper)
     )
     return D_mat
 
@@ -382,6 +382,15 @@ def get_wiener_integrals(key, steps=1, noise_terms=1, scheme="euler", p=10):
             axis=1,
         )
 
+        Q_mat = (1.0 / (8.0 * jnp.pi ** 2)) * jnp.sum(
+            (rec[:, :, jnp.newaxis, jnp.newaxis] ** 2)
+            * (
+                zeta[:, :, :, jnp.newaxis] * zeta[:, :, jnp.newaxis, :]
+                - eta[:, :, :, jnp.newaxis] * eta[:, :, jnp.newaxis, :]
+            ),
+            axis=1,
+        )
+
         C_mat = vectorized_make_C_mat(
             eta.transpose((0, 2, 1)), zeta.transpose((0, 2, 1))
         )
@@ -419,6 +428,9 @@ def get_wiener_integrals(key, steps=1, noise_terms=1, scheme="euler", p=10):
             + (0.5 / jnp.pi) * xi.reshape(steps, m, 1) * b_vec.reshape(steps, 1, m)
             + C_mat
             + 0.5 * A_mat
+            + 0.25 * a_vec.reshape(steps, m, 1) * a_vec.reshape(steps, 1, m)
+            - B_mat
+            - Q_mat
         )
 
         J_tw = 1 / 2 * (xi - a_vec)
@@ -451,9 +463,11 @@ def get_wiener_integrals(key, steps=1, noise_terms=1, scheme="euler", p=10):
             + xi.reshape(steps, 1, 1, m)
             * (
                 0.5 * A_mat.reshape(steps, m, m, 1)
-                - jnp.transpose(C_mat, axes=(0, 2, 1)).reshape(steps, m, m, 1)
+                + jnp.transpose(C_mat, axes=(0, 2, 1)).reshape(steps, m, m, 1)
             )
             + D_mat
+            - xi.reshape(steps, 1, 1, m) * Q_mat.reshape(steps, m, m, 1)
+            - 0.5 * a_vec.reshape(steps, 1, 1, m) * A_mat.reshape(steps, m, m, 1)
         )
 
         dWWW_scaled = J_mat - 0.5 * (
